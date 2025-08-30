@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="pageTitle">Market - Today</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { color: #333; text-align: center; margin-bottom: 30px; }
+        .section { margin-bottom: 30px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; }
+        .section h3 { margin-top: 0; color: #555; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        th { background: #800020; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        input, select { padding: 5px; margin: 2px; border: 1px solid #ddd; border-radius: 3px; }
+        button { background: #800020; color: white; padding: 8px 15px; border: none; border-radius: 3px; cursor: pointer; margin: 5px; }
+        button:hover { background: #660019; }
+        .total-row { background: #f4e6e9 !important; font-weight: bold; }
+        .upload-area { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .bulk-upload { margin-top: 10px; }
+        textarea { width: 100%; height: 100px; margin: 10px 0; }
+        .print-section { text-align: center; margin: 20px 0; }
+        .print-btn { background: #2196F3; }
+        .pdf-btn { background: #FF9800; }
+        .product-checkbox, .company-checkbox { transform: scale(1.7); margin: 6px; cursor: pointer; }
+        .action-cell { cursor: pointer; }
+        .action-cell:hover { background-color: #f0f0f0; }
+        .selected-row { background-color: #e8f5e8 !important; }
+        @media print {
+            .section:not(.print-table), .print-section { display: none !important; }
+            .container { box-shadow: none; margin: 0; padding: 10px; }
+            table { font-size: 12px; page-break-inside: avoid; }
+            th, td { padding: 4px; }
+            .no-print { display: none !important; }
+            input { border: none; background: transparent; }
+            .company-section { page-break-inside: avoid; margin-bottom: 20px; }
+            .total-row { page-break-inside: avoid; }
+
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+
+        
+        <h1>Alauddin Trading Corporation</h1>
+        <h2 style="text-align: center; margin-top: -10px; margin-bottom: 30px; color: #555;">হিসাবের ইনভয়েজ</h2>
+
+        
+        <!-- Single Product Upload -->
+        <div class="section">
+            <h3>Add Single Product</h3>
+            <div class="upload-area">
+                <input type="text" id="productName" placeholder="Product Name">
+                <input type="text" id="productSize" placeholder="Size (e.g., 500 ml)">
+                <input type="number" id="productPrice" placeholder="Price (tk)">
+                <button onclick="addProduct()">Add Product</button>
+            </div>
+        </div>
+
+        <!-- Bulk Product Upload -->
+        <div class="section">
+            <h3>Bulk Upload Products</h3>
+            <div class="bulk-upload">
+                <textarea id="bulkData" placeholder="Format: ProductName,Size,Price (one per line)&#10;Example:&#10;Oil,500 ml,40&#10;Shampoo,200 ml,55"></textarea>
+                <button onclick="bulkUpload()">Upload All</button>
+            </div>
+        </div>
+
+        <!-- CSV Upload -->
+        <div class="section">
+            <h3>Upload Product by Sheet - CSV</h3>
+            <div class="upload-area">
+                <input type="file" id="csvFile" accept=".csv" onchange="uploadCSV(this)">
+                <small>CSV format: ProductName,Size,Price</small>
+            </div>
+        </div>
+
+        <!-- Add Company -->
+        <div class="section">
+            <h3>Add Company</h3>
+            <div class="upload-area">
+                <input type="text" id="newCompanyName" placeholder="Company Name">
+                <button onclick="addCompany()">Add Company</button>
+                <button onclick="clearAllData()" style="background:#f44336; margin-left:10px">Clear All Data</button>
+                <button onclick="undoLastAction()" style="background:#FF9800; margin-left:10px">↶ Undo</button>
+                <button onclick="loadFromLocalStorageWithBackup()" style="background:#4CAF50; margin-left:10px">↻ Reload Data</button>
+            </div>
+            <div id="companyUploads"></div>
+        </div>
+
+        <!-- Worker and Market Info -->
+        <div class="section print-table">
+            <div class="upload-area">
+                <strong>কর্মীর নামঃ</strong> <strong><span id="workerDisplay">N/A</span></strong> <input type="text" id="workerName" placeholder="কর্মীর নামঃ" class="no-print"> &nbsp;&nbsp;&nbsp; <strong>মার্কেটঃ</strong> <strong><span id="marketDisplay">N/A</span></strong> <input type="text" id="marketName" placeholder="মার্কেটঃ" class="no-print"> &nbsp;&nbsp;&nbsp; <strong>তারিখঃ <span id="currentDate"></span></strong>
+            </div>
+        </div>
+
+        <!-- Print Options -->
+        <div class="print-section">
+            <button onclick="printSheet()" class="print-btn">🖨️ Print Sheet</button>
+            <button onclick="downloadPDF()" class="pdf-btn">📄 Download PDF</button>
+            <button onclick="saveProgress()" style="background:#9C27B0">💾 Save Progress</button>
+            <button onclick="saveProgressWithLocation()" style="background:#673AB7">📂 Save to Folder</button>
+            <input type="file" id="loadFile" accept=".json" onchange="loadProgress(this)" style="display:none">
+            <button onclick="document.getElementById('loadFile').click()" style="background:#607D8B">📁 Load Progress</button>
+        </div>
+
+        <!-- Inventory Table -->
+        <div class="section print-table" id="mainInventorySection" style="display:none;">
+            <button id="removeSelectedBtn" onclick="removeSelected()" style="background:#f44336; display:none; margin-bottom:10px">Remove Selected</button>
+            <table id="inventoryTable">
+                <thead>
+                    <tr>
+                        <th>পণ্য</th>
+                        <th>প্যাক</th>
+                        <th>পরিমান</th>
+                        <th>ফেরত</th>
+                        <th>বিক্রয়</th>
+                        <th>মূল্য</th>
+                        <th>টাকা</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="inventoryBody">
+                </tbody>
+                <tfoot>
+                    <tr class="total-row">
+                        <td colspan="2"><strong>RETURN TOTAL : </strong><span id="returnTotal">0</span></td>
+                        <td colspan="2"><strong>MARKET TOTAL : </strong><span id="marketGoesTotal">0</span></td>
+                        <td colspan="3"><strong>GRAND TOTAL : </strong><span id="grandTotal">0</span></td>
+                        <td class="no-print"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        
+        <!-- Company Tables -->
+        <div class="section print-table">
+            <div id="companyTables"></div>
+            
+            <!-- Overall Totals -->
+            <div id="overallTotals" style="display:none; margin-top:20px;">
+                <table>
+                    <tfoot>
+                        <tr class="total-row">
+                            <td colspan="6"><strong>OVERALL GRAND TOTAL</strong></td>
+                            <td id="overallGrandTotalDisplay"><strong>0</strong></td>
+                            <td class="no-print"></td>
+                        </tr>
+                        <tr class="total-row print-table">
+                            <td colspan="6"><strong>RECEIVED</strong></td>
+                            <td><strong><span id="overallReceivedDisplay">0</span></strong> TK <input type="number" id="overallReceived" placeholder="Enter amount" class="no-print" style="width:80px"></td>
+                            <td class="no-print"></td>
+                        </tr>
+                        <tr class="total-row print-table">
+                            <td colspan="6"><strong>DUE</strong></td>
+                            <td id="overallShort"><strong>0</strong> TK</td>
+                            <td class="no-print"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Developer Credit -->
+        <div style="text-align: center; margin-top: 30px; padding: 15px; font-size: 12px; color: #666; border-top: 2px solid #ddd; font-weight: bold;" class="no-print">
+            DEVELOPER - ARAFAT RAHMAN
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script>
+        let inventory = [];
+        let companies = {};
+        let previousState = null;
+
+        function addProduct() {
+            const name = document.getElementById('productName').value.trim();
+            const size = document.getElementById('productSize').value.trim();
+            const price = parseFloat(document.getElementById('productPrice').value);
+            
+            if (!name || !size || !price) {
+                alert('Please fill all fields');
+                return;
+            }
+            
+            inventory.push({name, size, amount: 0, return: 0, price});
+            document.getElementById('productName').value = '';
+            document.getElementById('productSize').value = '';
+            document.getElementById('productPrice').value = '';
+            renderTable();
+            saveToLocalStorage();
+        }
+
+        function bulkUpload() {
+            const data = document.getElementById('bulkData').value.trim();
+            if (!data) return;
+            
+            const lines = data.split('\n');
+            lines.forEach(line => {
+                const [name, size, price] = line.split(',').map(s => s.trim());
+                if (name && size && price) {
+                    inventory.push({name, size, amount: 0, return: 0, price: parseFloat(price), marked: false});
+                }
+            });
+            
+            document.getElementById('bulkData').value = '';
+            renderTable();
+            saveToLocalStorage();
+        }
+
+        function uploadCSV(input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const csv = e.target.result;
+                const lines = csv.split('\n');
+                
+                lines.forEach((line, index) => {
+                    if (index === 0) return; // Skip header row
+                    const [name, size, price] = line.split(',').map(s => s.trim());
+                    if (name && size && price) {
+                        inventory.push({name, size, amount: 0, return: 0, price: parseFloat(price)});
+                    }
+                });
+                
+                renderTable();
+                saveToLocalStorage();
+                input.value = '';
+                alert('CSV uploaded successfully!');
+            };
+            reader.readAsText(file);
+        }
+
+        function addCompany() {
+            const companyName = document.getElementById('newCompanyName').value.trim();
+            if (!companyName) {
+                alert('Please enter company name');
+                return;
+            }
+            if (companies[companyName]) {
+                document.getElementById('newCompanyName').value = '';
+                return;
+            }
+            
+            companies[companyName] = [];
+            document.getElementById('newCompanyName').value = '';
+            renderCompanyUploads();
+            renderCompanyTables();
+            saveToLocalStorage();
+        }
+        
+        // Save current state for undo
+        function saveCurrentState() {
+            previousState = {
+                inventory: JSON.parse(JSON.stringify(inventory)),
+                companies: JSON.parse(JSON.stringify(companies)),
+                workerName: document.getElementById('workerName').value,
+                marketName: document.getElementById('marketName').value
+            };
+        }
+        
+        // Undo to previous state
+        function undoLastAction() {
+            if (!previousState) {
+                alert('No previous state to restore');
+                return;
+            }
+            if (confirm('Undo last action and restore previous data?')) {
+                inventory = previousState.inventory;
+                companies = previousState.companies;
+                document.getElementById('workerName').value = previousState.workerName;
+                document.getElementById('marketName').value = previousState.marketName;
+                document.getElementById('workerDisplay').textContent = previousState.workerName || 'N/A';
+                document.getElementById('marketDisplay').textContent = previousState.marketName || 'N/A';
+                
+                renderTable();
+                renderCompanyUploads();
+                renderCompanyTables();
+                saveToLocalStorage();
+                previousState = null;
+                alert('Previous state restored!');
+            }
+        }
+        
+        // Clear localStorage for testing
+        function clearAllData() {
+            if (confirm('Clear all data including companies?')) {
+                saveCurrentState();
+                localStorage.removeItem('inventory');
+                localStorage.removeItem('workerName');
+                localStorage.removeItem('marketName');
+                localStorage.removeItem('received');
+                localStorage.removeItem('overallReceived');
+                inventory = [];
+                renderTable();
+            }
+        }
+        
+        // Load from localStorage with backup
+        function loadFromLocalStorageWithBackup() {
+            saveCurrentState();
+            loadFromLocalStorage();
+            renderTable();
+            renderCompanyUploads();
+            renderCompanyTables();
+        }
+
+        function renderCompanyUploads() {
+            const container = document.getElementById('companyUploads');
+            container.innerHTML = '';
+            
+            Object.keys(companies).forEach(companyName => {
+                const div = document.createElement('div');
+                div.style.marginTop = '10px';
+                div.innerHTML = `
+                    <strong>${companyName}:</strong>
+                    <input type="file" accept=".csv" onchange="uploadCompanyCSV('${companyName}', this)">
+                    <button onclick="removeCompany('${companyName}')" style="background:#f44336; margin-left:10px">Remove</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function uploadCompanyCSV(companyName, input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const csv = e.target.result;
+                const lines = csv.split('\n');
+                
+                lines.forEach((line, index) => {
+                    if (index === 0) return; // Skip header row
+                    const [name, size, price] = line.split(',').map(s => s.trim());
+                    if (name && size && price) {
+                        companies[companyName].push({name, size, amount: 0, return: 0, price: parseFloat(price)});
+                    }
+                });
+                
+                renderCompanyTables();
+                saveToLocalStorage();
+                input.value = '';
+                alert(`CSV uploaded for ${companyName}!`);
+            };
+            reader.readAsText(file);
+        }
+
+        function removeCompany(companyName) {
+            if (confirm(`Remove ${companyName} and all its products?`)) {
+                delete companies[companyName];
+                renderCompanyUploads();
+                renderCompanyTables();
+                saveToLocalStorage();
+            }
+        }
+
+        function renderCompanyTables() {
+            const container = document.getElementById('companyTables');
+            container.innerHTML = '';
+            
+            let overallGrandTotal = 0;
+            
+            Object.keys(companies).forEach(companyName => {
+                const companyDiv = document.createElement('div');
+                companyDiv.style.marginTop = '30px';
+                
+                let companyGrandTotal = 0, companyReturnTotal = 0, companyMarketTotal = 0;
+                let rows = '';
+                
+                companies[companyName].forEach((item, index) => {
+                    const sell = item.amount - item.return;
+                    const total = sell * item.price;
+                    const returnValue = item.return * item.price;
+                    const marketGoes = item.amount * item.price;
+                    
+                    companyGrandTotal += total;
+                    companyReturnTotal += returnValue;
+                    companyMarketTotal += marketGoes;
+                    
+                    rows += `
+                        <tr id="${companyName.replace(/\s+/g, '')}_row_${index}">
+                            <td>${item.name}</td>
+                            <td>${item.size}</td>
+                            <td><span id="${companyName.replace(/\s+/g, '')}_amount_${index}">${item.amount}</span> <input type="number" id="${companyName.replace(/\s+/g, '')}_amountInput_${index}" placeholder="Amount" style="width:60px" class="no-print"></td>
+                            <td><span id="${companyName.replace(/\s+/g, '')}_return_${index}">${item.return}</span> <input type="number" id="${companyName.replace(/\s+/g, '')}_returnInput_${index}" placeholder="Return" style="width:60px" class="no-print"></td>
+                            <td id="${companyName.replace(/\s+/g, '')}_sell_${index}">${sell}</td>
+                            <td>${item.price}</td>
+                            <td id="${companyName.replace(/\s+/g, '')}_total_${index}">${total}</td>
+                            <td class="no-print action-cell" onclick="toggleCompanyCheckbox('${companyName}', ${index})">
+                                <input type="checkbox" class="company-checkbox" data-company="${companyName}" data-index="${index}" onchange="updateCompanyRemoveButton('${companyName}'); updateCompanyRowColor('${companyName}', ${index})">
+                                <button onclick="deleteCompanyProduct('${companyName}', ${index})" style="background:#f44336">Delete</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                
+                companyDiv.className = 'company-section';
+                companyDiv.innerHTML = `
+                    <h4>${companyName}</h4>
+                    <button id="removeSelected_${companyName.replace(/\s+/g, '')}" onclick="removeSelectedCompany('${companyName}')" style="background:#f44336; display:none; margin-bottom:10px" class="no-print">Remove Selected</button>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>পণ্য</th>
+                                <th>প্যাক</th>
+                                <th>পরিমান</th>
+                                <th>ফেরত</th>
+                                <th>বিক্রয়</th>
+                                <th>মূল্য</th>
+                                <th>টাকা</th>
+                                <th class="no-print">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr class="total-row">
+                                <td colspan="2"><strong>RETURN TOTAL : </strong>${companyReturnTotal || 0}</td>
+                                <td colspan="2"><strong>MARKET TOTAL : </strong>${companyMarketTotal || 0}</td>
+                                <td colspan="3"><strong>GRAND TOTAL : </strong>${companyGrandTotal || 0}</td>
+                                <td class="no-print"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                `;
+                container.appendChild(companyDiv);
+                overallGrandTotal += companyGrandTotal;
+                
+                // Add event listeners for this company's inputs
+                companies[companyName].forEach((item, index) => {
+                    const amountInput = document.getElementById(`${companyName.replace(/\s+/g, '')}_amountInput_${index}`);
+                    const returnInput = document.getElementById(`${companyName.replace(/\s+/g, '')}_returnInput_${index}`);
+                    
+                    amountInput.addEventListener('keypress', function(e) {
+                        if (e.key === 'Enter') {
+                            companies[companyName][index].amount = parseInt(this.value) || 0;
+                            document.getElementById(`${companyName.replace(/\s+/g, '')}_amount_${index}`).textContent = companies[companyName][index].amount;
+                            updateCompanyRow(companyName, index);
+                            renderCompanyTables();
+                            saveToLocalStorage();
+                            this.value = '';
+                        }
+                    });
+                    
+                    returnInput.addEventListener('keypress', function(e) {
+                        if (e.key === 'Enter') {
+                            companies[companyName][index].return = parseInt(this.value) || 0;
+                            document.getElementById(`${companyName.replace(/\s+/g, '')}_return_${index}`).textContent = companies[companyName][index].return;
+                            updateCompanyRow(companyName, index);
+                            renderCompanyTables();
+                            saveToLocalStorage();
+                            this.value = '';
+                        }
+                    });
+                });
+            });
+            
+            // Show only overall totals when companies exist (keep main inventory hidden)
+            const overallDiv = document.getElementById('overallTotals');
+            
+            if (Object.keys(companies).length > 0) {
+                overallDiv.style.display = 'block';
+                document.getElementById('overallGrandTotalDisplay').innerHTML = `<strong>${overallGrandTotal}</strong>`;
+                updateOverallShort(overallGrandTotal);
+            } else {
+                overallDiv.style.display = 'none';
+            }
+        }
+
+        function updateOverallShort(overallGrandTotal) {
+            const received = parseInt(document.getElementById('overallReceivedDisplay').textContent) || 0;
+            const due = overallGrandTotal - received;
+            document.getElementById('overallShort').innerHTML = `<strong>${due}</strong> TK`;
+        }
+
+        function updateCompanyRow(companyName, index) {
+            const item = companies[companyName][index];
+            const sell = item.amount - item.return;
+            const total = sell * item.price;
+            
+            document.getElementById(`${companyName.replace(/\s+/g, '')}_sell_${index}`).textContent = sell;
+            document.getElementById(`${companyName.replace(/\s+/g, '')}_total_${index}`).textContent = total;
+        }
+
+        function deleteCompanyProduct(companyName, index) {
+            if (confirm('Delete this product?')) {
+                companies[companyName].splice(index, 1);
+                renderCompanyTables();
+                saveToLocalStorage();
+            }
+        }
+
+        function updateCompanyRemoveButton(companyName) {
+            const checkedCount = document.querySelectorAll(`.company-checkbox[data-company="${companyName}"]:checked`).length;
+            const btn = document.getElementById(`removeSelected_${companyName.replace(/\s+/g, '')}`);
+            if (btn) {
+                btn.style.display = checkedCount > 0 ? 'block' : 'none';
+            }
+        }
+
+        function removeSelectedCompany(companyName) {
+            const checkboxes = document.querySelectorAll(`.company-checkbox[data-company="${companyName}"]:checked`);
+            const indices = Array.from(checkboxes).map(cb => parseInt(cb.dataset.index)).sort((a, b) => b - a);
+            
+            if (indices.length === 0) return;
+            if (!confirm(`Remove ${indices.length} selected products from ${companyName}?`)) return;
+            
+            indices.forEach(index => companies[companyName].splice(index, 1));
+            renderCompanyTables();
+            saveToLocalStorage();
+        }
+
+
+
+        function deleteProduct(index) {
+            if (confirm('Delete this product?')) {
+                inventory.splice(index, 1);
+                renderTable();
+                saveToLocalStorage();
+            }
+        }
+
+        function removeSelected() {
+            const checkboxes = document.querySelectorAll('.product-checkbox:checked');
+            const indices = Array.from(checkboxes).map(cb => parseInt(cb.dataset.index)).sort((a, b) => b - a);
+            
+            if (indices.length === 0) return;
+            if (!confirm(`Remove ${indices.length} selected products?`)) return;
+            
+            indices.forEach(index => inventory.splice(index, 1));
+            renderTable();
+            saveToLocalStorage();
+        }
+
+        function updateRemoveButton() {
+            const checkedCount = document.querySelectorAll('.product-checkbox:checked').length;
+            const btn = document.getElementById('removeSelectedBtn');
+            btn.style.display = checkedCount > 0 ? 'block' : 'none';
+        }
+
+        function calculateAndRender() {
+            inventory.forEach(item => {
+                item.sell = item.amount - item.return;
+                item.total = item.sell * item.price;
+            });
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('inventoryBody');
+            tbody.innerHTML = '';
+            
+            let grandTotal = 0;
+            let returnTotal = 0;
+            let marketGoesTotal = 0;
+            
+            inventory.forEach((item, index) => {
+                const sell = item.amount - item.return;
+                const total = sell * item.price;
+                const returnValue = item.return * item.price;
+                const marketGoes = item.amount * item.price;
+                
+                grandTotal += total;
+                returnTotal += returnValue;
+                marketGoesTotal += marketGoes;
+                
+                const row = `
+                    <tr id="row_${index}">
+                        <td>${item.name}</td>
+                        <td>${item.size}</td>
+                        <td><span id="amountDisplay_${index}">${item.amount}</span> <input type="number" id="amount_${index}" placeholder="Amount" style="width:60px" class="no-print"></td>
+                        <td><span id="returnDisplay_${index}">${item.return}</span> <input type="number" id="return_${index}" placeholder="Return" style="width:60px" class="no-print"></td>
+                        <td>${sell}</td>
+                        <td>${item.price}</td>
+                        <td>${total}</td>
+                        <td class="no-print action-cell" onclick="toggleProductCheckbox(${index})">
+                            <input type="checkbox" class="product-checkbox" data-index="${index}" onchange="updateRemoveButton(); updateRowColor(${index})">
+                            <button onclick="deleteProduct(${index})" style="background:#f44336">Delete</button>
+                        </td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+            });
+            
+            document.getElementById('returnTotal').textContent = returnTotal;
+            document.getElementById('marketGoesTotal').textContent = marketGoesTotal;
+            document.getElementById('grandTotal').textContent = grandTotal;
+            updateRemoveButton();
+            
+            // Show only overall totals based on companies (keep main inventory hidden)
+            const overallDiv = document.getElementById('overallTotals');
+            
+            if (Object.keys(companies).length > 0) {
+                overallDiv.style.display = 'block';
+                const overallGrandTotal = calculateOverallGrandTotal();
+                document.getElementById('overallGrandTotalDisplay').innerHTML = `<strong>${overallGrandTotal}</strong>`;
+                updateOverallShort(overallGrandTotal);
+            } else {
+                overallDiv.style.display = 'none';
+            }
+            
+            // Add Enter key listeners for amount and return inputs
+            inventory.forEach((item, index) => {
+                document.getElementById(`amount_${index}`).addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        inventory[index].amount = parseInt(this.value) || 0;
+                        document.getElementById(`amountDisplay_${index}`).textContent = inventory[index].amount;
+                        calculateAndRender();
+                        saveToLocalStorage();
+                        this.value = '';
+                    }
+                });
+                document.getElementById(`return_${index}`).addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        inventory[index].return = parseInt(this.value) || 0;
+                        document.getElementById(`returnDisplay_${index}`).textContent = inventory[index].return;
+                        calculateAndRender();
+                        saveToLocalStorage();
+                        this.value = '';
+                    }
+                });
+            });
+        }
+
+        function printSheet() {
+            window.print();
+        }
+
+        function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            const workerName = document.getElementById('workerDisplay').textContent || 'N/A';
+            const marketName = document.getElementById('marketDisplay').textContent || 'N/A';
+            const fileName = `Alauddin_Trading_${workerName}_${marketName}_${new Date().toISOString().split('T')[0]}.pdf`;
+            
+            // Header
+            doc.setFontSize(16);
+            doc.text('Alauddin Trading Corporation', 105, 20, { align: 'center' });
+            
+            doc.setFontSize(10);
+            doc.text(`Worker: ${workerName}    Market: ${marketName}`, 20, 35);
+            doc.text(`Date: ${new Date().toLocaleDateString()}`, 105, 35, { align: 'center' });
+            
+            let y = 50;
+            let overallGrandTotal = 0;
+            
+            // Generate PDF for each company
+            Object.keys(companies).forEach(companyName => {
+                // Company header
+                doc.setFontSize(12);
+                doc.text(companyName, 20, y);
+                y += 10;
+                
+                // Table headers
+                const headers = ['Product', 'Size', 'Amount', 'Return', 'Sell', 'Price', 'Total'];
+                doc.setFontSize(8);
+                headers.forEach((header, i) => {
+                    doc.text(header, 20 + (i * 25), y);
+                });
+                y += 8;
+                
+                let companyGrandTotal = 0, companyReturnTotal = 0, companyMarketTotal = 0;
+                
+                // Company data
+                companies[companyName].forEach(item => {
+                    const sell = item.amount - item.return;
+                    const total = sell * item.price;
+                    const returnValue = item.return * item.price;
+                    const marketGoes = item.amount * item.price;
+                    
+                    companyGrandTotal += total;
+                    companyReturnTotal += returnValue;
+                    companyMarketTotal += marketGoes;
+                    
+                    const row = [item.name, item.size, item.amount, item.return, sell, item.price, total];
+                    row.forEach((cell, i) => {
+                        doc.text(String(cell), 20 + (i * 25), y);
+                    });
+                    y += 6;
+                });
+                
+                // Company totals
+                y += 5;
+                doc.text(`RETURN TOTAL: ${companyReturnTotal}`, 20, y);
+                y += 6;
+                doc.text(`MARKET TOTAL: ${companyMarketTotal}`, 20, y);
+                y += 6;
+                doc.text(`GRAND TOTAL: ${companyGrandTotal}`, 20, y);
+                y += 15;
+                
+                overallGrandTotal += companyGrandTotal;
+            });
+            
+            // Overall totals
+            if (Object.keys(companies).length > 0) {
+                doc.setFontSize(10);
+                doc.text(`OVERALL GRAND TOTAL: ${overallGrandTotal}`, 20, y);
+                y += 8;
+                const received = parseInt(document.getElementById('overallReceivedDisplay').textContent) || 0;
+                const short = overallGrandTotal - received;
+                doc.text(`RECEIVED: ${received} TK`, 20, y);
+                y += 8;
+                doc.text(`SHORT: ${short} TK`, 20, y);
+            }
+            
+            doc.save(fileName);
+        }
+
+        function generatePrintContent() {
+            let grandTotal = 0, returnTotal = 0, marketGoesTotal = 0;
+            let rows = '';
+            
+            inventory.forEach(item => {
+                const sell = item.amount - item.return;
+                const total = sell * item.price;
+                const returnValue = item.return * item.price;
+                const marketGoes = item.amount * item.price;
+                
+                grandTotal += total;
+                returnTotal += returnValue;
+                marketGoesTotal += marketGoes;
+                
+                rows += `<tr><td>${item.name}</td><td>${item.size}</td><td>${item.amount}</td><td>${item.return}</td><td>${sell}</td><td>${item.price}</td><td>${total}</td></tr>`;
+            });
+            
+            const workerName = document.getElementById('workerName').value || 'N/A';
+            const marketName = document.getElementById('marketName').value || 'N/A';
+            
+            const received = parseInt(document.getElementById('receivedDisplay').textContent) || 0;
+            const short = grandTotal - received;
+            
+            return `<!DOCTYPE html><html><head><title></title><style>@page{margin-top:0;margin-bottom:0.5in;margin-left:0.5in;margin-right:0.5in}@media print{@page{margin-top:0;margin-bottom:0.5in;margin-left:0.5in;margin-right:0.5in}}body{font-family:Arial;margin:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:center}th{background:#f0f0f0}.total{font-weight:bold;background:#e8f5e9}.info{text-align:left;margin:10px 0}</style></head><body><h1 style="text-align:center">Alauddin Trading Corporation</h1><div class="info"><strong>কর্মীর নামঃ</strong> ${workerName} &nbsp;&nbsp;&nbsp; <strong>মার্কেটঃ</strong> ${marketName}</div><p style="text-align:center">Date: ${new Date().toLocaleDateString()}</p><table><thead><tr><th>পণ্য</th><th>প্যাক</th><th>পরিমান</th><th>ফেরত</th><th>বিক্রয়</th><th>মূল্য</th><th>টাকা</th></tr></thead><tbody>${rows}</tbody><tfoot><tr class="total"><td colspan="2">RETURN TOTAL: ${returnTotal}</td><td colspan="2">MARKET TOTAL: ${marketGoesTotal}</td><td colspan="3">GRAND TOTAL: ${grandTotal}</td></tr><tr class="total"><td colspan="6">RECEIVED</td><td>${received} TK</td></tr><tr class="total"><td colspan="6">SHORT</td><td>${short} TK</td></tr></tfoot></table></body></html>`;
+        }
+
+        // Enhanced Local Storage Functions
+        function saveToLocalStorage() {
+            try {
+                const data = {
+                    inventory: inventory,
+                    companies: companies,
+                    workerName: document.getElementById('workerDisplay').textContent,
+                    marketName: document.getElementById('marketDisplay').textContent,
+                    received: document.getElementById('receivedDisplay')?.textContent || '0',
+                    overallReceived: document.getElementById('overallReceivedDisplay')?.textContent || '0',
+                    timestamp: Date.now()
+                };
+                localStorage.setItem('inventoryData', JSON.stringify(data));
+                sessionStorage.setItem('inventoryData', JSON.stringify(data));
+            } catch (e) {
+                console.error('Storage failed:', e);
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                let data = null;
+                
+                // Try localStorage first, then sessionStorage
+                const localData = localStorage.getItem('inventoryData');
+                const sessionData = sessionStorage.getItem('inventoryData');
+                
+                if (localData) {
+                    data = JSON.parse(localData);
+                } else if (sessionData) {
+                    data = JSON.parse(sessionData);
+                }
+                
+                if (data) {
+                    if (data.inventory) inventory = data.inventory;
+                    if (data.companies) companies = data.companies;
+                    if (data.workerName && data.workerName !== 'N/A') {
+                        document.getElementById('workerDisplay').textContent = data.workerName;
+                    }
+                    if (data.marketName && data.marketName !== 'N/A') {
+                        document.getElementById('marketDisplay').textContent = data.marketName;
+                        const today = new Date().toLocaleDateString();
+                        document.getElementById('pageTitle').textContent = `${data.marketName} - ${today}`;
+                    }
+                    if (data.overallReceived) {
+                        setTimeout(() => {
+                            const overallReceivedEl = document.getElementById('overallReceivedDisplay');
+                            if (overallReceivedEl) {
+                                overallReceivedEl.textContent = data.overallReceived;
+                            }
+                        }, 100);
+                    }
+                }
+            } catch (e) {
+                console.error('Load failed:', e);
+            }
+        }
+
+        // Auto-save on changes
+
+        function updateShort() {
+            const grandTotal = parseInt(document.getElementById('grandTotal').textContent) || 0;
+            const received = parseInt(document.getElementById('receivedDisplay').textContent) || 0;
+            const short = grandTotal - received;
+            document.getElementById('short').innerHTML = `<strong>${short}</strong> TK`;
+            saveToLocalStorage();
+        }
+
+        // Save worker/market info on input
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('workerName').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    document.getElementById('workerDisplay').textContent = this.value || 'N/A';
+                    saveToLocalStorage();
+                    this.value = '';
+                }
+            });
+            document.getElementById('marketName').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    const marketName = this.value || 'Market';
+                    const today = new Date().toLocaleDateString();
+                    document.getElementById('marketDisplay').textContent = marketName;
+                    document.getElementById('pageTitle').textContent = `${marketName} - ${today}`;
+                    saveToLocalStorage();
+                    this.value = '';
+                }
+            });
+
+            
+            // Overall received for companies - add listener after a delay to ensure element exists
+            setTimeout(() => {
+                const overallReceivedInput = document.getElementById('overallReceived');
+                if (overallReceivedInput) {
+                    overallReceivedInput.addEventListener('keypress', function(e) {
+                        if (e.key === 'Enter') {
+                            document.getElementById('overallReceivedDisplay').textContent = this.value || '0';
+                            const overallGrandTotal = calculateOverallGrandTotal();
+                            updateOverallShort(overallGrandTotal);
+                            saveToLocalStorage();
+                            this.value = '';
+                        }
+                    });
+                }
+            }, 100);
+        });
+
+        async function saveProgress() {
+            const workerName = document.getElementById('workerDisplay').textContent || 'Worker';
+            const marketName = document.getElementById('marketDisplay').textContent || 'Market';
+            const defaultName = `${marketName}_${workerName}_${new Date().toISOString().split('T')[0]}`;
+            
+            const saveData = {
+                inventory: inventory,
+                companies: companies,
+                workerName: document.getElementById('workerDisplay').textContent,
+                marketName: document.getElementById('marketDisplay').textContent,
+                overallReceived: document.getElementById('overallReceivedDisplay')?.textContent || '0',
+                timestamp: new Date().toISOString()
+            };
+            
+            const jsonContent = JSON.stringify(saveData, null, 2);
+            
+            // Try File System Access API first (Chrome/Edge)
+            if ('showSaveFilePicker' in window) {
+                try {
+                    const fileHandle = await window.showSaveFilePicker({
+                        suggestedName: `${defaultName}.json`,
+                        types: [{
+                            description: 'JSON files',
+                            accept: { 'application/json': ['.json'] }
+                        }]
+                    });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(jsonContent);
+                    await writable.close();
+                    alert('Progress saved successfully!');
+                    return;
+                } catch (err) {
+                    if (err.name !== 'AbortError') {
+                        console.error('Save failed:', err);
+                    }
+                }
+            }
+            
+            // Fallback to download method
+            const customFileName = prompt('Enter filename (without extension):', defaultName);
+            if (!customFileName) return;
+            
+            const fileName = `${customFileName}.json`;
+            const blob = new Blob([jsonContent], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            alert(`Progress saved as: ${fileName}\nFile downloaded to your default Downloads folder.`);
+        }
+        
+        async function saveProgressWithLocation() {
+            const workerName = document.getElementById('workerDisplay').textContent || 'Worker';
+            const marketName = document.getElementById('marketDisplay').textContent || 'Market';
+            const defaultName = `${marketName}_${workerName}_${new Date().toISOString().split('T')[0]}`;
+            
+            const saveData = {
+                inventory: inventory,
+                companies: companies,
+                workerName: document.getElementById('workerDisplay').textContent,
+                marketName: document.getElementById('marketDisplay').textContent,
+                overallReceived: document.getElementById('overallReceivedDisplay')?.textContent || '0',
+                timestamp: new Date().toISOString()
+            };
+            
+            const jsonContent = JSON.stringify(saveData, null, 2);
+            
+            if ('showSaveFilePicker' in window) {
+                try {
+                    const fileHandle = await window.showSaveFilePicker({
+                        suggestedName: `${defaultName}.json`,
+                        types: [{
+                            description: 'JSON Progress Files',
+                            accept: { 'application/json': ['.json'] }
+                        }]
+                    });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(jsonContent);
+                    await writable.close();
+                    alert('Progress saved to chosen location successfully!');
+                } catch (err) {
+                    if (err.name === 'AbortError') {
+                        alert('Save cancelled by user.');
+                    } else {
+                        alert('Save failed: ' + err.message);
+                    }
+                }
+            } else {
+                alert('File location chooser not supported in this browser.\nUse Chrome or Edge for this feature, or use regular Save Progress.');
+            }
+        }
+
+        function loadProgress(input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    saveCurrentState(); // Backup before loading
+                    const saveData = JSON.parse(e.target.result);
+                    
+                    if (saveData.inventory) {
+                        inventory = saveData.inventory;
+                    }
+                    if (saveData.companies) {
+                        companies = saveData.companies;
+                    }
+                    if (saveData.workerName) {
+                        document.getElementById('workerName').value = saveData.workerName;
+                        document.getElementById('workerDisplay').textContent = saveData.workerName;
+                    }
+                    if (saveData.marketName) {
+                        document.getElementById('marketName').value = saveData.marketName;
+                        document.getElementById('marketDisplay').textContent = saveData.marketName;
+                        const today = new Date().toLocaleDateString();
+                        document.getElementById('pageTitle').textContent = `${saveData.marketName} - ${today}`;
+                    }
+                    if (saveData.overallReceived) {
+                        setTimeout(() => {
+                            const overallReceivedEl = document.getElementById('overallReceivedDisplay');
+                            if (overallReceivedEl) {
+                                overallReceivedEl.textContent = saveData.overallReceived;
+                            }
+                        }, 100);
+                    }
+                    
+                    renderTable();
+                    renderCompanyUploads();
+                    renderCompanyTables();
+                    saveToLocalStorage();
+                    input.value = '';
+                    alert('Progress loaded successfully!');
+                } catch (error) {
+                    alert('Error loading file. Please check the file format.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function toggleProductCheckbox(index) {
+            const checkbox = document.querySelector(`.product-checkbox[data-index="${index}"]`);
+            if (checkbox) {
+                checkbox.checked = !checkbox.checked;
+                updateRemoveButton();
+                updateRowColor(index);
+            }
+        }
+        
+        function toggleCompanyCheckbox(companyName, index) {
+            const checkbox = document.querySelector(`.company-checkbox[data-company="${companyName}"][data-index="${index}"]`);
+            if (checkbox) {
+                checkbox.checked = !checkbox.checked;
+                updateCompanyRemoveButton(companyName);
+                updateCompanyRowColor(companyName, index);
+            }
+        }
+        
+        function updateRowColor(index) {
+            const row = document.getElementById(`row_${index}`);
+            const checkbox = document.querySelector(`.product-checkbox[data-index="${index}"]`);
+            if (row && checkbox) {
+                if (checkbox.checked) {
+                    row.classList.add('selected-row');
+                } else {
+                    row.classList.remove('selected-row');
+                }
+            }
+        }
+        
+        function updateCompanyRowColor(companyName, index) {
+            const row = document.getElementById(`${companyName.replace(/\s+/g, '')}_row_${index}`);
+            const checkbox = document.querySelector(`.company-checkbox[data-company="${companyName}"][data-index="${index}"]`);
+            if (row && checkbox) {
+                if (checkbox.checked) {
+                    row.classList.add('selected-row');
+                } else {
+                    row.classList.remove('selected-row');
+                }
+            }
+        }
+        
+        function calculateOverallGrandTotal() {
+            // Calculate only companies grand totals (no main inventory)
+            let companiesTotal = 0;
+            Object.keys(companies).forEach(companyName => {
+                companies[companyName].forEach(item => {
+                    const sell = item.amount - item.return;
+                    companiesTotal += sell * item.price;
+                });
+            });
+            
+            return companiesTotal;
+        }
+
+        // Enhanced initialization for GitHub Pages
+        function initializeSystem() {
+            document.getElementById('currentDate').textContent = new Date().toLocaleDateString();
+            loadFromLocalStorage();
+            renderTable();
+            renderCompanyUploads();
+            renderCompanyTables();
+        }
+        
+        // Auto-save every 30 seconds
+        setInterval(saveToLocalStorage, 30000);
+        
+        // Save before page unload
+        window.addEventListener('beforeunload', saveToLocalStorage);
+        
+        // Initialize when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initializeSystem);
+        } else {
+            initializeSystem();
+        }
+        
+        // Backup initialization
+        window.addEventListener('load', initializeSystem);
+    </script>
+</body>
+</html>
